@@ -1772,3 +1772,9 @@ button.primary-button { color: #063831; }
   .decision-button, .decision-button--specialist { flex: none; width: 100%; min-height: 46px; }
   .decision-button--specialist { text-align: center; }
 }
+
+/* Natural input: kind tags, the "claim to verify" label and clarification lines. */
+.claim-kind { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; color: #4b5bb0; background: #eef0fb; }
+.claim-label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #0f7a62; }
+.notice .clarification { display: block; margin-top: 8px; }
+.notice q { font-weight: 600; quotes: "«" "»"; }

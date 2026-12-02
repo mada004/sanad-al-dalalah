@@ -175,14 +175,14 @@ function InputSection({ onAnalyze, onEdit, analyzing, currentStep }) {
           </div>
         </div>
         <FlowSteps currentStep={currentStep} />
-        <p id="editor-description" className="editor-description">ألصق نصًا عربيًا عن الإسلام، مثل كلمة قصيرة أو مقال أو منشور. سنستخرج المعلومات القابلة للتحقق، ونعرض لكل منها تقييمًا وسببه مع الدليل ومصدره، وتصحيحًا مقترحًا عندما يدعمه الدليل. تختار ما تعتمده، ثم تنسخ النص المحسّن كاملًا.</p>
+        <p id="editor-description" className="editor-description">اكتب سؤالًا أو معلومة تريد التحقق منها، أو ألصق نصًا كاملًا عن الإسلام مثل كلمة أو مقال أو منشور. سنستخرج المعلومات القابلة للتحقق، ونعرض لكل منها تقييمًا وسببه مع الدليل ومصدره، وتصحيحًا مقترحًا عندما يدعمه الدليل. تختار ما تعتمده، ثم تنسخ النص المحسّن كاملًا.</p>
         <label className="content-label" htmlFor="content">المحتوى الأصلي</label>
         <textarea
           id="content"
           aria-describedby="editor-description"
           onChange={(event) => updateValue(event.target.value)}
           maxLength={MAX_TEXT_LENGTH}
-          placeholder="ألصق المحتوى المراد مراجعته هنا: كلمة قصيرة أو مقالًا أو منشورًا..."
+          placeholder="مثال: صحيح أن صلاة الجماعة أفضل من صلاة الفرد بسبع وعشرين درجة؟ أو ألصق نصك كاملًا هنا..."
           value={value}
         />
         <div className="editor-footer">
@@ -274,6 +274,7 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
     name.trim() === "HadeethEnc" ? name.replace("HadeethEnc", "موسوعة الأحاديث النبوية – HadeethEnc") : name
   )).join("\n");
   const improvement = getImprovement(selected);
+  const replaceable = Boolean(selected.replace_target);
   const decision = decisions[selectedIndex];
   const setDecision = (value) => {
     setDecisions((current) => ({ ...current, [selectedIndex]: value }));
@@ -315,6 +316,7 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
                 <span className="claim-number" aria-label={`المعلومة ${index + 1}`}>{(index + 1).toLocaleString("ar-SA")}</span>
                 <span className="claim-content">
                   <StatusBadge status={claim.status} />
+                  {claim.kind !== "statement" && <small className="claim-kind">{kindLabels[claim.kind]}</small>}
                   <strong>{claim.claim}</strong>
                   {decisions[index] && <small className="point-decision">{decisionLabels[decisions[index]]}</small>}
                 </span>
@@ -331,6 +333,7 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
         <article ref={detail} className="evidence-panel" id="claim-detail" aria-labelledby="claim-heading">
           <div className="evidence-header">
             <div>
+              {selected.kind !== "statement" && <span className="claim-label">المعلومة المطلوب التحقق منها</span>}
               <h3 id="claim-heading">{selected.claim}</h3>
             </div>
             <div className="support-state">
@@ -341,8 +344,8 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
 
           <div className="comparison-grid">
             <div className="comparison-card comparison-card--claim">
-              <span className="comparison-title"><Icon name="file" size={18} /> النص الأصلي</span>
-              <p>«{selected.claim}»</p>
+              <span className="comparison-title"><Icon name="file" size={18} /> {selected.kind === "question" ? "سؤالك كما كتبته" : "ما كتبته"}</span>
+              <p>«{selected.original_text}»</p>
             </div>
             <div className="comparison-link" aria-hidden="true">
               <span />
@@ -376,14 +379,19 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
 
           <div className="suggestion-box">
             <div>
-              <span className="detail-label"><Icon name="sparkle" size={17} /> التحسين المقترح</span>
+              <span className="detail-label"><Icon name="sparkle" size={17} /> {improvement && !replaceable ? "ما يذكره الدليل" : "التحسين المقترح"}</span>
               <p>{improvement || (selected.status === "supported"
                 ? "لا يحتاج إلى تعديل"
+                : !selected.evidence.trim()
+                  ? "لا يوجد تصحيح مقترح لأننا لم نجد دليلًا على هذه المعلومة في المصادر المتاحة."
                 : selected.status === "needs_review"
                   ? "لم يُقترح تصحيح لأن الدليل المسترجع لا يكفي لإثباته. راجع المعلومة والدليل قبل اتخاذ القرار."
                   : "لم يُقترح تعديل تلقائي لهذه المعلومة.")}</p>
+              {improvement && !replaceable && <p className="final-help">{selected.kind === "question"
+                ? "لم نضع هذه الصياغة في نصك لأنك كتبت المعلومة على صورة سؤال؛ يمكنك الاستفادة منها في الإجابة."
+                : "لم نضع هذه الصياغة في نصك لأننا لم نحدد بدقة الجزء الذي يمكن استبداله."}</p>}
             </div>
-            {improvement && <button className="secondary-button" type="button" aria-pressed={decision === "improved"} onClick={() => setDecision("improved")}>{decision === "improved" ? "تم اعتماد التحسين" : "اعتماد التحسين"}</button>}
+            {improvement && replaceable && <button className="secondary-button" type="button" aria-pressed={decision === "improved"} onClick={() => setDecision("improved")}>{decision === "improved" ? "تم اعتماد التحسين" : "اعتماد التحسين"}</button>}
           </div>
 
           <div className="review-decision">
@@ -413,6 +421,8 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
     </section>
   );
 }
+
+const kindLabels = { question: "سؤالك", reported: "كلام منقول" };
 
 const decisionLabels = { original: "إبقاء النص كما هو", improved: "اعتماد التحسين", specialist: "سأراجعها مع مختص" };
 
@@ -456,6 +466,7 @@ export default function App() {
   const [showFinal, setShowFinal] = useState(false);
   const [analysisError, setAnalysisError] = useState("");
   const [analysisComplete, setAnalysisComplete] = useState(false);
+  const [clarifications, setClarifications] = useState([]);
   useEffect(() => {
     if (pendingText === null) return;
     const controller = new AbortController();
@@ -487,8 +498,15 @@ export default function App() {
           const evidenceText = (field) => evidence
             .map((entry) => typeof entry?.[field] === "string" ? entry[field] : "")
             .join("\n\n");
+          const originalText = typeof claim.original_text === "string" && claim.original_text ? claim.original_text : claim.claim;
           return {
             ...claim,
+            // Optional fields default to a plain statement written exactly as the claim.
+            original_text: originalText,
+            kind: claim.kind === "question" || claim.kind === "reported" ? claim.kind : "statement",
+            replace_target: Object.hasOwn(claim, "replace_target")
+              ? (typeof claim.replace_target === "string" && claim.replace_target ? claim.replace_target : null)
+              : originalText,
             status: Object.hasOwn(statusData, claim.status) ? claim.status : "needs_review",
             evidence: evidenceText("evidence"),
             source_name: evidenceText("source_name"),
@@ -503,6 +521,8 @@ export default function App() {
         if (!active) return;
         setOriginalContent(pendingText);
         setClaims(adaptedClaims);
+        setClarifications(Array.isArray(data.clarifications)
+          ? data.clarifications.filter((entry) => entry && typeof entry.question === "string" && entry.question.trim()) : []);
         setAnalysisComplete(true);
         setAnalysisVersion((version) => version + 1);
       } catch (error) {
@@ -531,17 +551,26 @@ export default function App() {
       <div className="page-glow page-glow--one" />
       <div className="page-glow page-glow--two" />
       <main className="container" id="main-content">
-        <InputSection analyzing={pendingText !== null} currentStep={showFinal ? 3 : claims.length ? 2 : pendingText !== null ? 1 : 0} onEdit={() => { setAnalysisComplete(false); setAnalysisError(""); setClaims([]); setPendingText(null); setShowFinal(false); }} onAnalyze={(value) => {
+        <InputSection analyzing={pendingText !== null} currentStep={showFinal ? 3 : claims.length ? 2 : pendingText !== null ? 1 : 0} onEdit={() => { setAnalysisComplete(false); setAnalysisError(""); setClaims([]); setClarifications([]); setPendingText(null); setShowFinal(false); }} onAnalyze={(value) => {
           setAnalysisComplete(false);
           setAnalysisError("");
           setClaims([]);
+          setClarifications([]);
           setShowFinal(false);
           setAnalysisStage(0);
           setPendingText(value);
         }} />
         {analysisError && <Notice tone="error" role="alert">{analysisError}</Notice>}
-        {analysisComplete && pendingText === null && claims.length === 0 && <Notice tone="info" role="status" className="empty-input-help">
-          <strong>أهلًا بك!</strong> لم نجد في النص معلومة محددة نراجعها بعد. أضف فقرة تتضمن معلومة عن الإسلام، مثل حديث أو حكم أو معلومة تاريخية، ثم اضغط «تحليل المحتوى» لنراجعها لك مع الدليل والمصدر.
+        {analysisComplete && pendingText === null && clarifications.length > 0 && <Notice tone="info" role="status" className="clarification-help">
+          <strong>نحتاج توضيحًا لنراجع سؤالك:</strong>
+          {clarifications.map((entry, index) => <span className="clarification" key={index}>
+            {entry.original_text && <q>{entry.original_text}</q>} {entry.question}
+          </span>)}
+          <span className="clarification">عدّل النص في المربع أعلاه ثم اضغط «تحليل المحتوى» مرة أخرى.</span>
+        </Notice>}
+        {analysisComplete && pendingText === null && claims.length === 0 && clarifications.length === 0 && <Notice tone="info" role="status" className="empty-input-help">
+          <strong>أهلًا بك!</strong> لم نجد في النص معلومة محددة نراجعها بعد. اكتب المعلومة التي تريد التحقق منها أو اسأل عنها، أو ألصق نصًا يتضمن حديثًا أو حكمًا أو معلومة تاريخية، ثم اضغط «تحليل المحتوى».
+          <span className="clarification">مثال: «هل صحيح أن صلاة الجماعة أفضل من صلاة الفرد بسبع وعشرين درجة؟»</span>
         </Notice>}
         {pendingText !== null && <AnalysisProgress text={pendingText} stage={analysisStage} onCancel={() => setPendingText(null)} />}
         <p className="sr-only" role="status">{claims.length > 0 ? `اكتمل التحليل والنتائج جاهزة.` : ""}</p>

@@ -304,7 +304,9 @@ _PROPHET_REFERENCE = re.compile(r"ﷺ|(?<!\w)(?:النبي|نبي الله|رس�
 
 def _names_prophet(text):
     """True when the text explicitly names the Prophet (ignoring vocalization)."""
-    return bool(_PROPHET_REFERENCE.search(re.sub(r"[ـً-ٰٟ]", "", text or "")))
+    text = re.sub(r"[ـً-ٰٟ]", "", text or "")
+    # Accept the common spelling «النبى» (final ى) as well.
+    return bool(_PROPHET_REFERENCE.search(re.sub(r"ى(?!\w)", "ي", text)))
 
 
 STAGE1_ATTRIBUTION_NOTE = """

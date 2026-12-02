@@ -79,7 +79,11 @@ def analyze(request: AnalyzeRequest):
 
     results = []
 
-    for claim in claims:
+    for item in claims:
+        # The claim (a standalone statement) is searched and assessed; the visitor's
+        # own wording is returned alongside it and is never replaced wholesale.
+        claim = str(getattr(item, "claim", item))
+        details = _item_details(item, claim)
 
         # البحث في HadeethEnc
         hadeethenc_results = search_hadiths(
@@ -143,7 +147,7 @@ def analyze(request: AnalyzeRequest):
                         seen.add(text_key)
                 if additional:
                     result["additional_evidence"] = additional
-            results.append(result)
+            results.append({**result, **details})
 
         else:
 
@@ -152,9 +156,30 @@ def analyze(request: AnalyzeRequest):
                 "status": "needs_review",
                 "evidence": [],
                 "reason": "لم يتم العثور على دليل مناسب للمقارنة.",
-                "suggestion": ""
+                "suggestion": "",
+                **details,
             })
 
-    return {
-        "claims": results
-    }
+    response = {"claims": results}
+    clarifications = getattr(claims, "clarifications", [])
+    if clarifications:
+        response["clarifications"] = clarifications
+    return response
+
+
+def _item_details(item, claim):
+    """Optional response fields, sent only when they differ from the defaults.
+
+    original_text defaults to claim; kind to "statement"; replace_target (the exact part
+    of the visitor's text a correction may replace, or null for none) to original_text.
+    """
+    original = str(item)
+    target = getattr(item, "target", original)
+    details = {}
+    if original != claim:
+        details["original_text"] = original
+    if getattr(item, "kind", "statement") != "statement":
+        details["kind"] = item.kind
+    if target != original:
+        details["replace_target"] = target
+    return details

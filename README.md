@@ -84,6 +84,16 @@ React + Vite frontend
 
 The frontend sends `POST /analyze` with a JSON `text` field. The response contains a `claims` array; each item includes `claim`, `status`, `evidence`, `reason`, and `suggestion`, with optional `additional_evidence`.
 
+Visitors can write a statement, a verification question (with or without «هل»), reported speech, or a full passage. `claim` is the standalone statement that was searched and assessed. These optional fields appear only when they differ from their defaults:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `original_text` | `claim` | The visitor's exact wording. |
+| `kind` | `statement` | `question` or `reported` speech. |
+| `replace_target` | `original_text` | The exact part of the visitor's text an accepted suggestion may replace; `null` when no safe replacement exists (questions are never rewritten). |
+
+A top-level `clarifications` array (`original_text`, `question`) appears when what to check is unclear.
+
 ## Local setup
 
 Prerequisites: Python, Node.js with npm, and Ollama for local inference. Run backend commands from the repository root so the included HadeethEnc dataset can be located.

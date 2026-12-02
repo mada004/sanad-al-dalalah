@@ -18,8 +18,9 @@ function withClaimPunctuation(claimText, suggestion) {
   return ending && !TRAILING_PUNCTUATION.test(suggestion) ? suggestion + ending[0] : suggestion;
 }
 
-// Replace each accepted claim's first unchanged occurrence with its suggestion.
-// Every part the reviewer did not accept stays exactly as written.
+// Replace only each accepted claim's replace_target, inside the first unchanged
+// occurrence of the visitor's own sentence (original_text). Questions have no target
+// and are never rewritten. Every part the visitor did not accept stays as written.
 export function buildImprovedContent(original, claims, decisions) {
   let parts = [{ text: original, changed: false }];
   let applied = 0;
@@ -27,14 +28,16 @@ export function buildImprovedContent(original, claims, decisions) {
   claims.forEach((claim, index) => {
     const suggestion = getImprovement(claim);
     if (decisions[index] !== 'improved' || !suggestion) return;
-    const target = claim.claim;
-    const position = target ? parts.findIndex((part) => !part.changed && part.text.includes(target)) : -1;
+    const context = claim.original_text || claim.claim;
+    const target = claim.replace_target === undefined ? context : claim.replace_target;
+    const offset = target && context ? context.indexOf(target) : -1;
+    const position = offset < 0 ? -1 : parts.findIndex((part) => !part.changed && part.text.includes(context));
     if (position < 0) {
       unmatched += 1;
       return;
     }
     const { text } = parts[position];
-    const start = text.indexOf(target);
+    const start = text.indexOf(context) + offset;
     parts = [
       ...parts.slice(0, position),
       { text: text.slice(0, start), changed: false },
