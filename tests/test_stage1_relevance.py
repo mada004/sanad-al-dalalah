@@ -6,30 +6,22 @@ from unittest.mock import patch
 
 import ai_compare
 import main
-
+from evaluation_fixtures import evaluation
 
 CLAIM = "المكتبة تفتح يوم الجمعة، والدخول إليها مجاني للجميع."
 PARTIAL = "المكتبة تفتح يوم الجمعة."
 
 
-def reason_proof(claim, evidence):
-    validation = {"grounded": True, "claim_quote": claim, "evidence_quote": evidence}
-    if claim == CLAIM:
-        validation["partial_support"] = {
-            "independent_assertions": True, "supported_assertion_entailed": True,
-            "other_assertion_unsupported": True,
-            "supported_component": "المكتبة تفتح يوم الجمعة",
-            "unsupported_component": "الدخول إليها مجاني للجميع",
-        }
-    return json.dumps(validation)
+def structured(claim, status, reason, suggestion):
+    supported = ["المكتبة تفتح يوم الجمعة"] if status == "partially_supported" else [claim] if status == "needs_context" else []
+    unsupported = ["الدخول إليها مجاني للجميع"] if status == "partially_supported" else []
+    return json.dumps(evaluation(status, supported, unsupported,
+                                "المسجلين فقط" if status == "needs_context" else "", suggestion, reason))
 
 
 class Stage1RelevanceTests(unittest.TestCase):
     def evaluate(self, claim, evidence, status, reason, suggestion):
-        responses = ["YES|1", json.dumps({"status": status, "reason": reason, "suggestion": suggestion}),
-                     reason_proof(claim, evidence)]
-        if suggestion:
-            responses.append(json.dumps({"grounded": True, "evidence_quote": evidence}))
+        responses = ["YES|1", structured(claim, status, reason, suggestion)]
         with patch("ai_compare.ask_ai", side_effect=responses) as model, contextlib.redirect_stdout(io.StringIO()):
             result = ai_compare.compare_claim_with_evidence(claim, [{
                 "evidence": evidence, "source_name": "reference", "source_location": "location",
@@ -52,8 +44,8 @@ class Stage1RelevanceTests(unittest.TestCase):
         self.assertEqual(result["status"], "partially_supported")
         self.assertEqual(result["reason"], reason)
         self.assertEqual(result["suggestion"], PARTIAL)
-        # Stage 2 and both grounding validators still execute.
-        self.assertEqual(model.call_count, 4)
+        # Only Stage 1 and one structured Stage 2 evaluation execute.
+        self.assertEqual(model.call_count, 2)
 
     def test_context_dependent_evidence_reaches_context_evaluation(self):
         claim = "المكتبة متاحة للزوار"
@@ -63,17 +55,13 @@ class Stage1RelevanceTests(unittest.TestCase):
         self.assertEqual(result["best_evidence"], 1)
         self.assertEqual(result["status"], "needs_context")
         self.assertEqual(result["suggestion"], evidence)
-        self.assertEqual(model.call_count, 4)
+        self.assertEqual(model.call_count, 2)
 
     def test_completely_unrelated_evidence_rejected_before_stage2(self):
         with patch("ai_compare.ask_ai", return_value="NO") as model, \
-             patch("ai_compare._reason_is_grounded") as reason_validator, \
-             patch("ai_compare._correction_is_grounded") as revision_validator, \
              contextlib.redirect_stdout(io.StringIO()):
             result = ai_compare.compare_claim_with_evidence(CLAIM, [{"evidence": "السنة اثنا عشر شهرًا"}])
         model.assert_called_once()
-        reason_validator.assert_not_called()
-        revision_validator.assert_not_called()
         self.assertEqual(result["status"], "needs_review")
         self.assertIsNone(result["best_evidence"])
         self.assertEqual(result["suggestion"], "")
@@ -90,14 +78,12 @@ class Stage1RelevanceTests(unittest.TestCase):
             ("المكتبة متاحة للزوار", "المكتبة متاحة للزوار المسجلين فقط", "needs_context"),
         ]:
             with self.subTest(status=status), patch("ai_compare.ask_ai", side_effect=[
-                "NO", json.dumps({"status": status, "reason": "تقييم مبني على النصين", "suggestion": evidence}),
-                reason_proof(claim, evidence),
-                json.dumps({"grounded": True, "evidence_quote": evidence}),
+                "NO", structured(claim, status, "تقييم مبني على النصين", evidence),
             ]) as model, contextlib.redirect_stdout(io.StringIO()):
                 result = ai_compare.compare_claim_with_evidence(claim, [{"evidence": evidence}])
             self.assertEqual(result["best_evidence"], 1)
             self.assertEqual(result["status"], status)
-            self.assertEqual(model.call_count, 4)
+            self.assertEqual(model.call_count, 2)
 
     def test_keyword_overlap_without_literal_clause_does_not_override_no(self):
         with patch("ai_compare.ask_ai", return_value="NO") as model, contextlib.redirect_stdout(io.StringIO()):

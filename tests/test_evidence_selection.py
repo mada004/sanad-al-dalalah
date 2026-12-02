@@ -8,6 +8,7 @@ from unittest.mock import patch
 import ai_compare
 import central_db
 import main
+from evaluation_fixtures import evaluation
 
 
 CLAIM = "الصدق من الأخلاق التي حث عليها الإسلام"
@@ -56,8 +57,8 @@ class EvidenceSelectionTests(unittest.TestCase):
     def test_ai_can_still_choose_a_lower_ranked_evidence(self):
         candidates = [evidence(WEAK, "HadeethEnc"), evidence(STRONG, central_db.SOURCE_NAME)]
         with patch("ai_compare.ask_ai", side_effect=[
-            "YES|1", json.dumps({"status": "needs_review", "reason": "دليل غير كاف", "suggestion": ""}),
-        ]), patch("ai_compare._reason_is_grounded", return_value=True), contextlib.redirect_stdout(io.StringIO()):
+            "YES|1", json.dumps(evaluation("needs_review", reason="دليل غير كاف")),
+        ]), contextlib.redirect_stdout(io.StringIO()):
             result = ai_compare.compare_claim_with_evidence(CLAIM, candidates)
         self.assertEqual(result["best_evidence"], 1)
         self.assertEqual(result["status"], "needs_review")
@@ -78,14 +79,14 @@ class EvidenceSelectionTests(unittest.TestCase):
                 return f"YES|{index}"
             self.assertIn(STRONG, prompt)
             self.assertNotIn(WEAK, prompt)
-            return json.dumps({"status": "supported", "reason": "المعنى متطابق", "suggestion": ""})
+            return json.dumps(evaluation(supported=[CLAIM], reason="المعنى متطابق"))
 
         with patch("main.extract_claims", return_value=[CLAIM]), \
              patch("main.search_hadiths", return_value=[weak]), \
              patch("main.search_dorar", return_value=[]), \
              patch("main.search_central_db", return_value=[strong]), \
              patch("ai_compare.ask_ai", side_effect=model), \
-             patch("ai_compare._reason_is_grounded", return_value=True), contextlib.redirect_stdout(io.StringIO()):
+             contextlib.redirect_stdout(io.StringIO()):
             result = main.analyze(main.AnalyzeRequest(text=CLAIM))
         self.assertEqual(result, {"claims": [{
             "claim": CLAIM, "status": "supported", "evidence": [strong],

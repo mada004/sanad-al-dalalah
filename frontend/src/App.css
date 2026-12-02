@@ -1726,3 +1726,49 @@ button.primary-button { color: #063831; }
 .additional-evidence-card blockquote { margin: 0 0 12px; font-size: 15px; line-height: 2.1; }
 .additional-evidence-card .citation-copy { display: grid; gap: 6px; }
 .additional-evidence-card .citation-copy small { font-size: 13px; }
+
+.citation-location {
+  white-space: pre-line;
+  line-height: 1.7;
+}
+
+.no-evidence {
+  color: #7a5b1e;
+  line-height: 1.8;
+}
+
+/* On phones the decorative evidence illustration pushed the text box two screens down. */
+@media (max-width: 620px) {
+  .evidence-visual { display: none; }
+  .hero { padding-top: 28px; }
+  .hero-grid { min-height: 0; gap: 0; }
+}
+
+/* Guidance and error messages sit on the dark page background: give them a readable card. */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 24px 0 0;
+  padding: 18px 20px;
+  border-radius: 16px;
+  font-size: 17px;
+  line-height: 1.9;
+  color: #10302b;
+  background: #f4fbf8;
+  border: 1px solid #9fd9c6;
+}
+.notice svg { flex: none; margin-top: 6px; color: #0f7a62; }
+.notice strong { color: #0b5c4a; }
+.notice--error { background: #fff6ec; border-color: #f0c58f; color: #4a2c06; }
+.notice--error svg { color: #b0610b; }
+@media (max-width: 620px) {
+  .notice { font-size: 16px; padding: 16px; }
+}
+
+/* Phones: stacked decision buttons took their 150px flex-basis as height. */
+@media (max-width: 620px) {
+  .decision-actions { flex-direction: column; align-items: stretch; }
+  .decision-button, .decision-button--specialist { flex: none; width: 100%; min-height: 46px; }
+  .decision-button--specialist { text-align: center; }
+}

@@ -1,3 +1,5 @@
+import re
+
 import requests
 from bs4 import BeautifulSoup
 
@@ -27,7 +29,11 @@ def search_dorar(query):
 
     for hadith in soup.find_all(class_="hadith"):
 
-        text = hadith.get_text(" ", strip=True)
+        # Dorar numbers its result list ("1 - ..."); the number is not part of the narration.
+        # Joining HTML fragments also leaves spaces before punctuation ("دَرَجةً  .").
+        text = re.sub(r"\s+", " ", hadith.get_text(" ", strip=True))
+        text = re.sub(r"\s+([.,،؛:!?؟»)])", r"\1", re.sub(r"^\d+\s*-\s*", "", text))
+        text = re.sub(r"(?<!\.)\.\.$", ".", text)
 
         info = hadith.find_next(class_="hadith-info")
 

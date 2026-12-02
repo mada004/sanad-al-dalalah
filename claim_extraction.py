@@ -5,6 +5,42 @@ import json
 from ai_compare import ask_ai
 
 
+_MARKS = "[ً-ٰٟـ]*"
+
+
+def _loose(*phrases):
+    """Regex alternative for Arabic phrases that tolerates vocalization marks."""
+    return "(?:" + "|".join(_MARKS.join(re.escape(ch) for ch in phrase) for phrase in phrases) + ")" + _MARKS
+
+
+# An explicit attribution to the Prophet directly before the extracted statement,
+# e.g. "قال النبي ﷺ: «", "عن رسول الله صلى الله عليه وسلم أنه قال: ", "أخبر النبي ﷺ أن ".
+_ATTRIBUTION_PREFIX = re.compile(
+    r"(?<!\w)"
+    + _loose("قال", "وقال", "فقال", "يقول", "ويقول", "أخبر", "أخبرنا", "حدثنا", "بين", "ذكر", "عن", "وعن")
+    + r"\s+"
+    + _loose("النبي", "نبي الله", "رسول الله", "الرسول")
+    + r"(?:\s*[(\[]?\s*(?:ﷺ|" + _loose("صلى الله عليه وسلم", "عليه الصلاة والسلام", "عليه السلام") + r")\s*[)\]]?)?"
+    + r"(?:\s+" + _loose("أنه قال") + r")?"
+    + r"\s*[:،,]?\s*"
+    + r"(?:" + _loose("أن", "إن", "بأن") + r"\s+)?"
+    + r"[«\"“]?\s*$"
+)
+_CLOSING_QUOTES = {"«": "»", "\"": "\"", "“": "”"}
+
+
+def _with_attribution(text, start, end):
+    """Extend a statement span to include an attribution phrase directly before it."""
+    prefix = _ATTRIBUTION_PREFIX.search(text, 0, start)
+    if not prefix:
+        return start, end
+    opening = prefix.group().rstrip()[-1:]
+    closing = _CLOSING_QUOTES.get(opening)
+    if closing and text[end:end + 1] == closing:
+        end += 1
+    return prefix.start(), end
+
+
 def _has_content(text):
     # Ignore only obvious artifacts, not short sentences or unverifiable ideas.
     normalized = unicodedata.normalize("NFKC", text)
@@ -43,10 +79,14 @@ def extract_claims(text):
         return []
     prompt = (
         'Remove only non-assertive parts (greetings, pure questions, headings, '
-        'subjective preferences, fragments) from this Arabic content. Keep all '
+        'subjective preferences, fragments, and openings that only introduce the '
+        'speaker or announce the topic, such as "السلام عليكم، اليوم بتكلم عن الإسلام") '
+        'from this Arabic content. Keep all '
         'informational assertions, even short informal nominal statements or '
         'false statements. Do not assess truth or evidence availability. '
-        'Copy retained assertions exactly. Return JSON {"claims": ["retained text"]}. '
+        'Copy retained assertions exactly. Keep an explicit attribution that is part of '
+        'the assertion (for example "قال النبي ﷺ") together with the attributed statement. '
+        'Return JSON {"claims": ["retained text"]}. '
         'If the content asserts a fact, keep it. Arabic content:\n' + text
     )
     raw = ask_ai(prompt)
@@ -66,7 +106,11 @@ def extract_claims(text):
         claim = claim.strip()
         # The model may select a substring, but cannot rewrite or invent content.
         match = re.search(r"(?<!\w)" + re.escape(claim) + r"(?!\w)", text)
-        if match and match.start() not in positions:
-            positions.add(match.start())
-            claims.append((match.start(), claim))
+        if not match:
+            continue
+        # Keep an explicit attribution the model dropped; still an exact span of the input.
+        start, end = _with_attribution(text, match.start(), match.end())
+        if start not in positions:
+            positions.add(start)
+            claims.append((start, text[start:end]))
     return [claim for _, claim in sorted(claims)]

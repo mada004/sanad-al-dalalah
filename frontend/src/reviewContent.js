@@ -10,8 +10,16 @@ export function getImprovement(claim) {
     : suggestion;
 }
 
-// Mock full-content assembly: replace exact matches with accepted suggestions.
-// Preserve all unmatched input and avoid replacing inside earlier improvements.
+const TRAILING_PUNCTUATION = /[.!?؟،,؛;:]+$/;
+
+// Keep the sentence's own closing punctuation when the evidence passage has none.
+function withClaimPunctuation(claimText, suggestion) {
+  const ending = claimText.trim().match(TRAILING_PUNCTUATION);
+  return ending && !TRAILING_PUNCTUATION.test(suggestion) ? suggestion + ending[0] : suggestion;
+}
+
+// Replace each accepted claim's first unchanged occurrence with its suggestion.
+// Every part the reviewer did not accept stays exactly as written.
 export function buildImprovedContent(original, claims, decisions) {
   let parts = [{ text: original, changed: false }];
   let applied = 0;
@@ -19,17 +27,22 @@ export function buildImprovedContent(original, claims, decisions) {
   claims.forEach((claim, index) => {
     const suggestion = getImprovement(claim);
     if (decisions[index] !== 'improved' || !suggestion) return;
-    let found = false;
-    parts = parts.flatMap((part) => {
-      if (part.changed || !claim.claim || !part.text.includes(claim.claim)) return [part];
-      found = true;
-      const pieces = part.text.split(claim.claim);
-      return pieces.flatMap((text, position) => position === 0
-        ? [{ text, changed: false }]
-        : [{ text: suggestion, changed: true }, { text, changed: false }]);
-    });
-    if (found) applied += 1;
-    else unmatched += 1;
+    const target = claim.claim;
+    const position = target ? parts.findIndex((part) => !part.changed && part.text.includes(target)) : -1;
+    if (position < 0) {
+      unmatched += 1;
+      return;
+    }
+    const { text } = parts[position];
+    const start = text.indexOf(target);
+    parts = [
+      ...parts.slice(0, position),
+      { text: text.slice(0, start), changed: false },
+      { text: withClaimPunctuation(target, suggestion), changed: true },
+      { text: text.slice(start + target.length), changed: false },
+      ...parts.slice(position + 1),
+    ].filter((part) => part.text);
+    applied += 1;
   });
   return { parts, text: parts.map((part) => part.text).join(''), applied, unmatched };
 }

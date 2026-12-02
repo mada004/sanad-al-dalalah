@@ -79,7 +79,7 @@ React + Vite frontend
 - **Frontend:** React, Vite, JavaScript, and CSS.
 - **Backend:** Python, FastAPI, Pydantic, and Uvicorn.
 - **Retrieval/integration:** scikit-learn, Requests, and Beautiful Soup.
-- **AI:** Ollama generation API, supporting local Ollama and configured Ollama Cloud access.
+- **AI:** Ollama generation API (local or Ollama Cloud) by default, or the Gemini API when `AI_PROVIDER=gemini`.
 - **Checks:** Python unittest, Python compilation, Oxlint, and Vite production build.
 
 The frontend sends `POST /analyze` with a JSON `text` field. The response contains a `claims` array; each item includes `claim`, `status`, `evidence`, `reason`, and `suggestion`, with optional `additional_evidence`.
@@ -127,6 +127,18 @@ Open `http://127.0.0.1:5173`. Local API documentation is at `http://127.0.0.1:80
 | `OLLAMA_BASE_URL` | Local or Cloud Ollama service base URL. |
 | `OLLAMA_MODEL` | Model used for extraction and evaluation. |
 | `OLLAMA_API_KEY` | Optional backend-only secret for authenticated Cloud access. |
+| `AI_PROVIDER` | Model backend for extraction and evaluation: `ollama` (default) or `gemini`. |
+| `GEMINI_API_KEY` | Backend-only secret required when `AI_PROVIDER=gemini`; sent in a request header, never logged. |
+| `GEMINI_MODEL` | Gemini model name; defaults to `gemini-3.8-flash`. |
+
+### Public deployment
+
+Visitors need no account or key: the Gemini key exists only in the backend service's environment.
+
+- **Backend (Render web service):** build `pip install -r requirements.txt`; start `uvicorn main:app --host 0.0.0.0 --port $PORT`. Environment: `PYTHON_VERSION=3.13.14`, `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_API_KEY` (secret), and `CORS_ALLOWED_ORIGINS` for any frontend origin other than the Netlify site listed in `main.py`.
+- **Frontend (Netlify):** base directory `frontend`; build `npm run build`; publish `frontend/dist`. Environment: `VITE_API_BASE_URL=https://sanad-al-dalalah.onrender.com`.
+
+Each request is limited to 3,000 characters to bound model usage.
 
 Configure backend variables in the process environment; backend `.env` files are not automatically loaded. Frontend configuration can use `frontend/.env.local`. Environment files are ignored by Git. Never place credentials in frontend variables, source code, or version control.
 

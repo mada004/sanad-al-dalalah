@@ -8,6 +8,7 @@ function Icon({ name, size = 18 }) {
   const paths = {
     book: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /></>,
     check: <path d="m5 12 4 4L19 6" />,
+    alert: <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4M12 17h.01" /></>,
     chevron: <path d="m9 18 6-6-6-6" />,
     copy: <><rect width="14" height="14" x="8" y="8" rx="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></>,
     file: <><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" /><polyline points="14 2 14 8 20 8" /><path d="M8 13h8M8 17h6" /></>,
@@ -57,7 +58,7 @@ const statusData = {
   supported: { label: "مدعوم", icon: "check" },
   partially_supported: { label: "مدعوم جزئيًا", icon: "link" },
   needs_context: { label: "يحتاج إلى سياق", icon: "info" },
-  needs_review: { label: "يحتاج إلى مراجعة", icon: "review" },
+  needs_review: { label: "يحتاج إلى مراجعة", icon: "alert" },
 };
 
 function StatusBadge({ status }) {
@@ -97,6 +98,9 @@ function AppHeader() {
     </header>
   );
 }
+
+// Matches MAX_TEXT_LENGTH in main.py.
+const MAX_TEXT_LENGTH = 3000;
 
 function InputSection({ onAnalyze, onEdit, analyzing, currentStep }) {
   const [value, setValue] = useState("");
@@ -154,7 +158,7 @@ function InputSection({ onAnalyze, onEdit, analyzing, currentStep }) {
 
           <div className="visual-verdict">
             <span className="verdict-check"><Icon name="check" size={17} /></span>
-            <span><small>تقييم النظام</small><strong>مدعوم بدليل مباشر</strong></span>
+            <span><small>التقييم</small><strong>مدعوم بدليل مباشر</strong></span>
           </div>
         </div>
       </div>
@@ -171,18 +175,19 @@ function InputSection({ onAnalyze, onEdit, analyzing, currentStep }) {
           </div>
         </div>
         <FlowSteps currentStep={currentStep} />
-        <p id="editor-description" className="editor-description">أدخل المحتوى التعريفي بالإسلام لمراجعته وربط معلوماته بالمصادر المعتمدة.</p>
+        <p id="editor-description" className="editor-description">ألصق نصًا عربيًا عن الإسلام، مثل كلمة قصيرة أو مقال أو منشور. سنستخرج المعلومات القابلة للتحقق، ونعرض لكل منها تقييمًا وسببه مع الدليل ومصدره، وتصحيحًا مقترحًا عندما يدعمه الدليل. تختار ما تعتمده، ثم تنسخ النص المحسّن كاملًا.</p>
         <label className="content-label" htmlFor="content">المحتوى الأصلي</label>
         <textarea
           id="content"
           aria-describedby="editor-description"
           onChange={(event) => updateValue(event.target.value)}
-          placeholder="ألصق المحتوى المراد مراجعته هنا..."
+          maxLength={MAX_TEXT_LENGTH}
+          placeholder="ألصق المحتوى المراد مراجعته هنا: كلمة قصيرة أو مقالًا أو منشورًا..."
           value={value}
         />
         <div className="editor-footer">
           <div className="editor-help">
-            <span>{value.length.toLocaleString("ar-SA")} حرف</span>
+            <span>{value.length.toLocaleString("ar-SA")} / {MAX_TEXT_LENGTH.toLocaleString("ar-SA")} حرف</span>
             <i />
             <span>لأفضل نتيجة، أدخل فقرة واضحة ومكتملة.</span>
           </div>
@@ -197,7 +202,7 @@ function InputSection({ onAnalyze, onEdit, analyzing, currentStep }) {
   );
 }
 
-const journeySteps = ["إدخال النص", "مراجعة المعلومات", "المراجعة البشرية", "النسخة النهائية"];
+const journeySteps = ["إدخال النص", "مراجعة المعلومات", "اختيار التعديلات", "النص المحسّن"];
 
 function FlowSteps({ currentStep }) {
   return <ol className="journey" aria-label="مراحل المراجعة">{journeySteps.map((title, index) => (
@@ -207,19 +212,28 @@ function FlowSteps({ currentStep }) {
   ))}</ol>;
 }
 
-const analysisSteps = ["تحديد المعلومات الجوهرية", "ربط المعلومات بالأدلة والمصادر", "إعداد التقييم والتحسينات للمراجع"];
+// A readable message card that scrolls itself into view, since it appears below the form.
+function Notice({ tone, role, className = "", children }) {
+  const root = useRef(null);
+  useEffect(() => { root.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, []);
+  return <p ref={root} className={`notice notice--${tone} ${className}`} role={role}>
+    <Icon name="info" size={20} /><span>{children}</span>
+  </p>;
+}
+
+const analysisSteps = ["تحديد المعلومات الجوهرية", "ربط المعلومات بالأدلة والمصادر", "إعداد التقييم والتحسينات المقترحة"];
 
 function AnalysisProgress({ text, stage, onCancel }) {
   const root = useRef(null);
   useEffect(() => { root.current?.focus(); }, []);
   return <section className="analysis-progress" ref={root} tabIndex={-1} aria-labelledby="analysis-heading">
     <div><span className="section-kicker">تحليل المحتوى</span><h2 id="analysis-heading">جارٍ إعداد المراجعة</h2>
-      <p>لن يُعتمد أي تعديل دون قرارك.</p>
-      <ol className="analysis-stage-list">{analysisSteps.map((title, index) => <li key={title} data-state={index < stage ? "done" : index === stage ? "current" : "pending"}><span aria-hidden="true">{index < stage ? <Icon name="check" size={16} /> : index + 1}</span>{title}</li>)}</ol>
+      <p>قد يستغرق التحليل دقيقة تقريبًا. لن يُعتمد أي تعديل دون قرارك.</p>
+      <ol className="analysis-stage-list">{analysisSteps.map((title, index) => <li key={title} data-state={index < stage ? "done" : index === stage ? "current" : "pending"}><span aria-hidden="true">{index < stage ? <Icon name="check" size={16} /> : (index + 1).toLocaleString("ar-SA")}</span>{title}</li>)}</ol>
       <p role="status" className="sr-only">{analysisSteps[stage]}</p>
       <button className="secondary-button" type="button" onClick={onCancel}>إلغاء التحليل</button>
     </div>
-    <div className="analysis-preview"><span className="detail-label">المحتوى قيد المراجعة</span><p>{text}</p></div>
+    <div className="analysis-preview"><span className="detail-label">نصك</span><p>{text}</p></div>
   </section>;
 }
 
@@ -231,13 +245,13 @@ function AdditionalEvidence({ evidence }) {
       {expanded ? "إخفاء الأدلة الإضافية" : "عرض أدلة إضافية"}
     </button>
     {expanded && <div className="additional-evidence-list" id="additional-evidence-list">
-      <p className="final-help">أدلة مسترجعة للمراجعة؛ التقييم مبني على الدليل الأساسي.</p>
+      <p className="final-help">أدلة أخرى وجدناها في المصادر؛ التقييم أعلاه مبني على الدليل الأول فقط.</p>
       {evidence.map((item, index) => {
         const sourceName = item.source_name.trim();
         const displayName = sourceName === "HadeethEnc" ? "موسوعة الأحاديث النبوية – HadeethEnc" : sourceName === "Dorar.net" ? "الدرر السنية" : sourceName;
         return <div className="additional-evidence-card" key={index}>
           <blockquote>{item.evidence}</blockquote>
-          <div className="citation-copy"><strong>{displayName}</strong></div>
+          <div className="citation-copy"><strong>{displayName}</strong>{item.source_location.trim() && <small className="citation-location">{item.source_location}</small>}</div>
         </div>;
       })}
     </div>}
@@ -271,9 +285,9 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
     <section className="results-section" id="results">
       <div className="section-heading">
         <div>
-          <span className="section-kicker">مساحة عمل المراجع</span>
+          <span className="section-kicker">نتائج التحليل</span>
           <h2 ref={resultsHeading} tabIndex={-1}>نتيجة المراجعة</h2>
-          <p>تم تحديد المعلومات الجوهرية القابلة للتحقق ومراجعتها وربطها بالأدلة المتاحة.</p>
+          <p>استخرجنا من نصك المعلومات التي يمكن التحقق منها، وقارنّا كل معلومة بأقرب دليل وجدناه في المصادر.</p>
         </div>
         <div className="summary-badge"><Icon name="check" size={18} /> اكتمل التحليل</div>
       </div>
@@ -310,7 +324,7 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
           </div>
           <div className="claims-legend">
             <Icon name="info" size={17} />
-            <span>التقييم الآلي إرشادي. راجع الدليل وسجّل قرارك لكل معلومة.</span>
+            <span>التقييم آلي ومساعد فقط. اقرأ الدليل وقرّر ما تعتمده لكل معلومة.</span>
           </div>
         </aside>
 
@@ -320,7 +334,7 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
               <h3 id="claim-heading">{selected.claim}</h3>
             </div>
             <div className="support-state">
-              <small>تقييم النظام</small>
+              <small>التقييم</small>
               <StatusBadge status={selected.status} />
             </div>
           </div>
@@ -337,22 +351,25 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
             </div>
             <div className="comparison-card comparison-card--source">
               <span className="comparison-title"><Icon name="book" size={18} /> الدليل من المصدر</span>
-              <blockquote>{selected.evidence.replace(/^مقطع تجريبي:\s*/, "")}</blockquote>
+              {selected.evidence.trim()
+                ? <blockquote>{selected.evidence.replace(/^مقطع تجريبي:\s*/, "")}</blockquote>
+                : <p className="no-evidence">لم يُعثر في المصادر المتاحة على دليل كافٍ لهذه المعلومة، لذلك لا يمكن تأكيدها أو تصحيحها آليًا.</p>}
             </div>
           </div>
 
-          <div className="citation">
+          {selected.evidence.trim() && <div className="citation">
             <div className="citation-icon"><Icon name="book" size={22} /></div>
             <div className="citation-copy">
               <span>المصدر</span>
               <strong>{selected.source_name === "Dorar.net" ? "الدرر السنية" : displayedSourceName.replace(/\s*\(مصدر تجريبي\)/g, "")}</strong>
+              {selected.source_location.trim() && <small className="citation-location">{selected.source_location}</small>}
             </div>
-          </div>
+          </div>}
 
           <AdditionalEvidence key={selectedIndex} evidence={selected.additional_evidence} />
 
           <div className={`reason-box assessment-${selected.status}`}>
-            <div className="assessment-heading"><span className="detail-label">تقييم النظام</span><StatusBadge status={selected.status} /></div>
+            <div className="assessment-heading"><span className="detail-label">التقييم</span><StatusBadge status={selected.status} /></div>
             <span className="detail-label"><Icon name="search" size={17} /> سبب التقييم</span>
             <p>{selected.reason.replaceAll("الادعاء", "المعلومة")}</p>
           </div>
@@ -363,7 +380,7 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
               <p>{improvement || (selected.status === "supported"
                 ? "لا يحتاج إلى تعديل"
                 : selected.status === "needs_review"
-                  ? "لم يُقترح تعديل تلقائي. راجع المعلومة والدليل قبل اتخاذ القرار."
+                  ? "لم يُقترح تصحيح لأن الدليل المسترجع لا يكفي لإثباته. راجع المعلومة والدليل قبل اتخاذ القرار."
                   : "لم يُقترح تعديل تلقائي لهذه المعلومة.")}</p>
             </div>
             {improvement && <button className="secondary-button" type="button" aria-pressed={decision === "improved"} onClick={() => setDecision("improved")}>{decision === "improved" ? "تم اعتماد التحسين" : "اعتماد التحسين"}</button>}
@@ -371,13 +388,14 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
 
           <div className="review-decision">
             <div className="review-copy">
-              <span className="detail-label">قرار المراجع</span>
-              <p>التقييم الآلي مساعد للمراجعة، والقرار النهائي لك.</p>
+              <span className="detail-label">قرارك</span>
+              <p>التقييم آلي ومساعد فقط، والقرار لك.</p>
               <p role="status">{decision ? `قرارك: ${decisionLabels[decision]}` : "لم يُتخذ قرار بعد"}</p>
             </div>
-            <div className="decision-actions" role="group" aria-label="قرار المراجع للمعلومة المحددة">
-              {Object.entries(decisionLabels).map(([value, label]) => (
-                <button key={value} className={`decision-button decision-button--${value === "specialist" ? "specialist" : "review"}`} type="button" disabled={value === "improved" && !improvement} aria-pressed={decision === value} onClick={() => setDecision(value)}>{label}</button>
+            <div className="decision-actions" role="group" aria-label="قرارك للمعلومة المحددة">
+              {/* Accepting the suggestion lives under the suggestion itself, so it is not repeated here. */}
+              {Object.entries(decisionLabels).filter(([value]) => value !== "improved").map(([value, label]) => (
+                <button key={value} className={`decision-button decision-button--${value === "specialist" ? "specialist" : "review"}`} type="button" aria-pressed={decision === value} onClick={() => setDecision(value)}>{label}</button>
               ))}
             </div>
             <div className="review-navigation">
@@ -388,19 +406,18 @@ function ResultsWorkspace({ claims, originalContent, onFinalChange }) {
         </article>
       </div>
       <div className="final-step-actions">
-        <p>يمكنك إكمال مراجعة المعلومات واتخاذ القرار المناسب لكل منها.</p>
-        <button className="primary-button" type="button" onClick={() => { setFinalContent(buildImprovedContent(originalContent, claims, decisions)); onFinalChange(true); }}>إنشاء النسخة المحسّنة</button>
+        <p>اعتمد التحسينات التي تريدها، ثم اعرض نصك كاملًا بعد التعديل لتنسخه.</p>
+        <button className="primary-button" type="button" onClick={() => { setFinalContent(buildImprovedContent(originalContent, claims, decisions)); onFinalChange(true); }}>عرض النص المحسّن</button>
       </div>
       {finalContent && <FinalReview key={JSON.stringify(finalContent)} originalContent={originalContent} content={finalContent} onBack={() => { onFinalChange(false); setFinalContent(null); document.getElementById("results")?.scrollIntoView({ block: "start" }); }} />}
     </section>
   );
 }
 
-const decisionLabels = { original: "اعتماد كما هو", improved: "اعتماد التحسين", specialist: "إحالة للمختص" };
+const decisionLabels = { original: "إبقاء النص كما هو", improved: "اعتماد التحسين", specialist: "سأراجعها مع مختص" };
 
 function FinalReview({ originalContent, content, onBack }) {
   const [copyMessage, setCopyMessage] = useState("");
-  const [approved, setApproved] = useState(false);
   const finalHeading = useRef(null);
   useEffect(() => { finalHeading.current?.focus(); }, []);
   async function copyText() {
@@ -414,20 +431,18 @@ function FinalReview({ originalContent, content, onBack }) {
   }
   return (
     <section className="final-review" aria-labelledby="final-heading">
-      <div className="section-heading"><div><span className="section-kicker">المراجعة النهائية</span><h2 ref={finalHeading} tabIndex={-1} id="final-heading">النسخة المحسّنة للمراجعة النهائية</h2><p>نسخة محدثة بناءً على التحسينات التي اعتمدتها، وجاهزة للمراجعة النهائية.</p></div></div>
+      <div className="section-heading"><div><span className="section-kicker">النص المحسّن</span><h2 ref={finalHeading} tabIndex={-1} id="final-heading">نصك بعد التعديلات</h2><p>هذا نصك كاملًا، وفيه التحسينات التي اعتمدتها فقط؛ وبقية النص كما كتبته.</p></div></div>
       <div className="final-comparison">
-        <div><h3>المحتوى الأصلي</h3><p className="full-content">{originalContent}</p></div>
-        <div><h3>المحتوى المحسّن</h3><p className="full-content">{content.parts.map((part, index) => part.changed ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>)}</p></div>
+        <div><h3>نصك الأصلي</h3><p className="full-content">{originalContent}</p></div>
+        <div><h3>النص المحسّن</h3><p className="full-content">{content.parts.map((part, index) => part.changed ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>)}</p></div>
       </div>
-      <p className="final-help">{content.applied > 0 ? "الأجزاء المظللة هي التحسينات المعتمدة التي أُدرجت في النص." : "لم يُدرج تعديل في النص؛ احتُفظ بالمحتوى الأصلي."}</p>
-      {content.unmatched > 0 && <p className="final-help">هناك {content.unmatched.toLocaleString("ar-SA")} تحسينات معتمدة لم يُعثر على نصها الأصلي المطابق. أدرجها يدويًا عند الحاجة.</p>}
+      <p className="final-help">{content.applied > 0 ? "الأجزاء المظللة هي التحسينات التي اعتمدتها." : "لم تعتمد أي تحسين، فالنص كما كتبته."}</p>
+      {content.unmatched > 0 && <p className="final-help">لم نجد موضع {content.unmatched.toLocaleString("ar-SA")} من التحسينات التي اعتمدتها في نصك، فلم نُدرجها. أضفها يدويًا إن أردت.</p>}
       <div className="final-actions">
-        <button className="secondary-button" type="button" onClick={copyText}><Icon name="copy" /> نسخ النص</button>
-        <button className="secondary-button" type="button" onClick={onBack}>العودة للمراجعة</button>
-        <button className="primary-button" type="button" aria-pressed={approved} onClick={() => setApproved(true)}>{approved ? "تم اعتماد المراجعة" : "اعتماد المراجعة"}</button>
+        <button className="primary-button" type="button" onClick={copyText}><Icon name="copy" /> نسخ النص كاملًا</button>
+        <button className="secondary-button" type="button" onClick={onBack}>العودة إلى النتائج</button>
       </div>
       <p role="status" className="final-help">{copyMessage}</p>
-      {approved && <p role="status" className="final-help">اعتمدت المراجعة النهائية بقرارك. الاعتماد محفوظ لهذه الجلسة فقط.</p>}
     </section>
   );
 }
@@ -456,7 +471,11 @@ export default function App() {
           body: JSON.stringify({ text: pendingText }),
           signal: controller.signal,
         });
-        if (!response.ok) throw new Error(`Analysis failed: HTTP ${response.status}`);
+        if (!response.ok) {
+          const error = new Error(`Analysis failed: HTTP ${response.status}`);
+          error.status = response.status;
+          throw error;
+        }
         setAnalysisStage(2);
         const data = await response.json();
         if (!Array.isArray(data?.claims)) throw new Error("Invalid analysis response");
@@ -488,7 +507,11 @@ export default function App() {
         setAnalysisVersion((version) => version + 1);
       } catch (error) {
         if (active && error.name !== "AbortError") {
-          setAnalysisError("تعذّر تحليل المحتوى. يرجى المحاولة مرة أخرى.");
+          setAnalysisError(error.status === 503 || error.status === 429
+            ? "خدمة التحليل مشغولة حاليًا. نصك ما زال في المربع أعلاه؛ انتظر دقيقة ثم اضغط «تحليل المحتوى» مرة أخرى."
+            : error.status === 422
+              ? "تعذّر قبول النص. تأكد أنه لا يتجاوز ٣٬٠٠٠ حرف ثم حاول مرة أخرى."
+              : "تعذّر الوصول إلى خدمة التحليل. نصك ما زال في المربع أعلاه؛ تحقّق من اتصالك ثم اضغط «تحليل المحتوى» مرة أخرى.");
         }
       } finally {
         if (active) setPendingText(null);
@@ -516,10 +539,12 @@ export default function App() {
           setAnalysisStage(0);
           setPendingText(value);
         }} />
-        {analysisError && <p className="final-help" role="alert">{analysisError}</p>}
-        {analysisComplete && pendingText === null && claims.length === 0 && <p className="final-help" role="status">لم يتم العثور على معلومات تحتاج إلى مراجعة بالمصادر في هذا النص.</p>}
+        {analysisError && <Notice tone="error" role="alert">{analysisError}</Notice>}
+        {analysisComplete && pendingText === null && claims.length === 0 && <Notice tone="info" role="status" className="empty-input-help">
+          <strong>أهلًا بك!</strong> لم نجد في النص معلومة محددة نراجعها بعد. أضف فقرة تتضمن معلومة عن الإسلام، مثل حديث أو حكم أو معلومة تاريخية، ثم اضغط «تحليل المحتوى» لنراجعها لك مع الدليل والمصدر.
+        </Notice>}
         {pendingText !== null && <AnalysisProgress text={pendingText} stage={analysisStage} onCancel={() => setPendingText(null)} />}
-        <p className="sr-only" role="status">{claims.length > 0 ? `تمت مراجعة المعلومات. النتائج جاهزة للمراجعة.` : ""}</p>
+        <p className="sr-only" role="status">{claims.length > 0 ? `اكتمل التحليل والنتائج جاهزة.` : ""}</p>
         {claims.length > 0 && <ResultsWorkspace key={analysisVersion} claims={claims} originalContent={originalContent} onFinalChange={setShowFinal} />}
       </main>
       <footer id="about">

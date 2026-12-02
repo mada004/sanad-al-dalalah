@@ -1,11 +1,15 @@
 import json
 import re
+from pathlib import Path
+from threading import Lock
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 
 DATA_FILE = "hadeethenc_data.json"
+_index_lock = Lock()
+_cached_index = None
 
 
 def normalize_arabic(text):
@@ -37,30 +41,43 @@ def normalize_arabic(text):
     return text
 
 
-def load_hadiths():
-    with open(DATA_FILE, "r", encoding="utf-8") as file:
+def load_hadiths(path=None):
+    with open(DATA_FILE if path is None else path, "r", encoding="utf-8") as file:
         return json.load(file)
+
+
+def _dataset_key(path):
+    stat = path.stat()
+    return (str(path), stat.st_mtime_ns, stat.st_size)
+
+
+def _get_index():
+    global _cached_index
+    # Publish a complete snapshot once. In-flight searches retain their snapshot
+    # when a later request rebuilds the cache after a dataset change.
+    with _index_lock:
+        path = Path(DATA_FILE).resolve()
+        while True:
+            key = _dataset_key(path)
+            if _cached_index is not None and _cached_index[0] == key:
+                return _cached_index[1:]
+            hadiths = load_hadiths(path)
+            texts = [normalize_arabic(
+                hadith.get("title", "") + " " + hadith.get("evidence", "")
+            ) for hadith in hadiths]
+            vectorizer = TfidfVectorizer(analyzer="char", ngram_range=(2, 5))
+            vectors = vectorizer.fit_transform(texts)
+            # Do not publish an index built while the file was changing.
+            if _dataset_key(path) != key:
+                continue
+            _cached_index = (key, hadiths, vectorizer, vectors)
+            return hadiths, vectorizer, vectors
 
 
 def search_hadiths(query, top_k=5):
 
-    hadiths = load_hadiths()
-
-    texts = [
-        normalize_arabic(
-            hadith.get("title", "") + " " + hadith.get("evidence", "")
-        )
-        for hadith in hadiths
-    ]
-
+    hadiths, vectorizer, vectors = _get_index()
     normalized_query = normalize_arabic(query)
-
-    vectorizer = TfidfVectorizer(
-        analyzer="char",
-        ngram_range=(2, 5)
-    )
-
-    vectors = vectorizer.fit_transform(texts)
 
     query_vector = vectorizer.transform([normalized_query])
 

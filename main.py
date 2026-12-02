@@ -1,9 +1,11 @@
+import logging
 import os
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+import requests
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from dorar import search_dorar
 from central_db import search_central_db
@@ -11,6 +13,8 @@ from claim_extraction import extract_claims
 from semantic_search import search_hadiths, normalize_arabic
 from ai_compare import compare_claim_with_evidence, basic_relation_check
 
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI()
 
@@ -49,8 +53,12 @@ app.add_middleware(
 )
 
 
+MAX_TEXT_LENGTH = 3000
+
+
 class AnalyzeRequest(BaseModel):
-    text: str
+    # Bounds model usage per request on the public deployment.
+    text: str = Field(max_length=MAX_TEXT_LENGTH)
 
 
 @app.get("/")
@@ -61,7 +69,13 @@ def home():
 @app.post("/analyze")
 def analyze(request: AnalyzeRequest):
 
-    claims = extract_claims(request.text)
+    try:
+        claims = extract_claims(request.text)
+    except (requests.RequestException, ValueError) as error:
+        # An unhandled error becomes a 500 without CORS headers, which browsers
+        # misreport as a CORS failure. Return a handled error instead.
+        logger.error("Claim extraction failed: %s: %s", type(error).__name__, error)
+        raise HTTPException(status_code=503, detail="Analysis service unavailable") from error
 
     results = []
 
