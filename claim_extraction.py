@@ -122,9 +122,16 @@ For every checkable piece of information return one item:
 Treat each independent assertion in a long passage as its own item. Keep false or informal
 statements too; checking them is the purpose.
 
-If the visitor asks about something but what to check is unclear (e.g. "هل هذا صحيح؟",
-"هل الصلاة بخمس؟"), or asks an open question without stating any information (e.g. "كم ركعة
-صلاة الفجر؟"), add an entry to unclear instead:
+A yes/no question whose proposition can be identified from the visitor's words is ALWAYS an
+item of kind "question", even with typos, missing hamzas, colloquial words or unusual word order.
+Example: "هل من قال لا اله الا الله اخر كلامه دخل الجنه ؟" is an item with claim
+"من قال لا إله إلا الله آخر كلامه دخل الجنة". Never ask the visitor to retype a question you
+could restate yourself.
+
+Use unclear ONLY when information needed to identify the proposition is genuinely missing: the
+statement itself is absent (e.g. "هل هذا الكلام صحيح؟" with nothing attached), a key part is
+missing (e.g. "هل الصلاة بخمس؟": five what?), or it is an open question that states no
+information (e.g. "كم ركعة صلاة الفجر؟"). Then add an entry to unclear instead:
 - original: that text copied exactly
 - clarification: one short Arabic sentence asking the visitor to write the specific information
   to check, with a concrete example about Islam (a hadith, ruling or historical fact) built from
@@ -233,6 +240,50 @@ def _review_item(text, entry):
     return new_start, ReviewItem(original, claim=claim, target=target, kind=kind)
 
 
+# Words that point at a statement or frame a question without stating anything themselves.
+_FRAME_WORDS = {
+    "هل", "صح", "صحيح", "ان", "هذا", "هذه", "ذلك", "تلك", "هذي", "الكلام", "كلام", "المعلومه",
+    "معلومه", "الحديث", "القول", "الشي", "شي", "تقصد", "يقصد", "ولا", "او", "ام",
+}
+
+
+def _match_form(word):
+    word = re.sub("[أإآٱ]", "ا", word)
+    return re.sub("ى$", "ي", re.sub("ة$", "ه", word))
+
+
+def _content_words(text):
+    """Normalized words that carry the proposition (spelling variants unified)."""
+    words = [_match_form(word) for word in _words(text)]
+    return [word for word in words if word not in _FRAME_WORDS and (len(word) > 1 or word == "لا")]
+
+
+def _restated_question(text, entry):
+    """Review an "unclear" question when the clarification merely restates its proposition."""
+    if not isinstance(entry, dict) or not isinstance(entry.get("clarification"), str):
+        return None
+    span = _locate(text, entry.get("original"))
+    if span is None:
+        return None
+    original = text[span[0]:span[1]]
+    statement = _as_statement(original)
+    words = _content_words(statement)
+    if len(words) < 3:
+        return None  # nothing identifiable to check, e.g. «هل هذا الكلام صحيح؟»
+    restated = set(_content_words(entry["clarification"]))
+    if sum(word in restated for word in words) < 0.8 * len(words):
+        return None
+    # Prefer the model's corrected wording only when a quoted sentence has exactly the
+    # visitor's words (spelling variants aside) and keeps numbers, negation and attribution.
+    claim = statement
+    for quoted in re.findall(r"[«\"“]([^«»\"“”]+)[»\"”]", entry["clarification"]):
+        candidate = _as_statement(quoted)
+        if set(_content_words(candidate)) == set(words) and _keeps_meaning(statement, candidate):
+            claim = candidate
+            break
+    return _review_item(text, {"original": original, "asserted": statement, "claim": claim, "kind": "question"})
+
+
 def _clarification(text, entry):
     if not isinstance(entry, dict) or not isinstance(entry.get("clarification"), str):
         return None
@@ -284,8 +335,15 @@ def extract_claims(text):
             found.setdefault(start, ReviewItem(text[start:end]))
     else:
         raise ValueError("Invalid claim extraction response")
-    clarifications = [
-        item for item in (_clarification(text, entry) for entry in data.get("unclear") or [])
-        if item is not None
-    ]
+    clarifications = []
+    for entry in data.get("unclear") or []:
+        # A clarification that only restates the visitor's identifiable question is
+        # reviewed as that question instead of asking the visitor to retype it.
+        rescued = _restated_question(text, entry)
+        if rescued and rescued[0] not in found:
+            found[rescued[0]] = rescued[1]
+            continue
+        clarification = _clarification(text, entry)
+        if clarification is not None:
+            clarifications.append(clarification)
     return Extraction([found[start] for start in sorted(found)], clarifications)

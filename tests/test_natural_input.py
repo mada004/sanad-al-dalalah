@@ -96,6 +96,39 @@ class NaturalInputExtractionTests(unittest.TestCase):
         self.assertEqual(items, [])
         self.assertEqual(items.clarifications, [{"original_text": text, "question": ask}])
 
+    def test_restated_clarification_is_reviewed_as_the_visitors_question(self):
+        text = "هل من قال لا اله الا الله اخر كلامه دخل الجنه ؟"
+        for ask, expected in [
+            # The model's corrected restatement is used when it keeps every word and the meaning.
+            ("هل تقصد: «هل من قال لا إله إلا الله آخر كلامه دخل الجنة؟» يرجى كتابة المعلومة بوضوح.",
+             "من قال لا إله إلا الله آخر كلامه دخل الجنة"),
+            # Without a quoted restatement, the visitor's own proposition is reviewed.
+            ("يرجى توضيح المعلومة: هل من قال لا إله إلا الله آخر كلامه دخل الجنة؟",
+             "من قال لا اله الا الله اخر كلامه دخل الجنه"),
+        ]:
+            with self.subTest(ask=ask):
+                items, _ = extract(text, reply(unclear=[{"original": text, "clarification": ask}]))
+                self.assertEqual(items.clarifications, [])
+                self.assertEqual((str(items[0]), items[0].claim, items[0].kind, items[0].target),
+                                 (text, expected, "question", None))
+
+    def test_restatement_that_changes_meaning_keeps_visitor_words(self):
+        text = "هل من قال لا اله الا الله دخل الجنه؟"
+        ask = "هل تقصد: «من قال لا إله إلا الله دخل الجنة بلا حساب»؟"  # adds «بلا» (a negation)
+        items, _ = extract(text, reply(unclear=[{"original": text, "clarification": ask}]))
+        self.assertEqual(items[0].claim, "من قال لا اله الا الله دخل الجنه")
+
+    def test_genuinely_missing_information_still_asks_for_clarification(self):
+        for text, ask in [
+            ("هل هذا الكلام صحيح؟", "ما المعلومة التي تريد التحقق منها؟ مثل: «هل الصيام يبطل بالأكل ناسيًا؟»"),
+            ("هل الصلاة بخمس؟", "بخمس ماذا؟ اكتب المعلومة كاملة، مثل: «هل الصلاة بخمس وعشرين درجة؟»"),
+            ("هل صيام يوم عرفة يكفر ذنوب سنتين؟ ", "هل تقصد صيام يوم عاشوراء؟"),  # does not restate it
+        ]:
+            with self.subTest(text=text):
+                items, _ = extract(text, reply(unclear=[{"original": text.strip(), "clarification": ask}]))
+                self.assertEqual(items, [])
+                self.assertEqual(len(items.clarifications), 1)
+
     def test_earlier_reply_format_still_returns_literal_statements(self):
         items, _ = extract("الصلاة عماد الدين.", json.dumps({"claims": ["الصلاة عماد الدين"]}, ensure_ascii=False))
         self.assertEqual((items, items[0].claim, items[0].kind, items.clarifications),
